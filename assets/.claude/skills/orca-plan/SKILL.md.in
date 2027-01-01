@@ -1,0 +1,8 @@
+---
+name: orca-plan
+description: 为单项任务调用只读规划子 Agent，产出与工作区 HEAD 绑定的计划。
+---
+
+主控按 .orca/delivery.md 检查授权与依赖，读取原始需求。只要求计划时使用现有工作区，不建树。记录完整 HEAD 为 PlanHead，提供目标分支 SHA、目录、分支、任务、可写范围与验收条件，实际启动 .claude/agents/orca-planner.md 定义的只读子 Agent。不要用主控自拟方案冒充子 Agent；Orca standard 档的规划不使用 flow.py worker plan。
+
+逐项检查返回的计划版次、基线、可写范围、现有可复用实现、验收覆盖和命令。缺项查证后退回修订。只读请求返回计划即止。已授权自动开发则直接把计划原文与发布权限交给一个执行者运行 orca-implement。

@@ -1,0 +1,50 @@
+"""Preflight, create an isolated Git worktree, or verify the planner's HEAD."""
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = 'refs/remotes/origin/@BRANCH@'
+
+
+def git(*args):
+    return subprocess.check_output(['git', *args], cwd=ROOT, encoding='utf-8').strip()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=['check', 'create', 'verify'])
+    parser.add_argument('task', nargs='?')
+    parser.add_argument('--head')
+    args = parser.parse_args()
+    if Path(git('rev-parse', '--show-toplevel')).resolve() != ROOT:
+        sys.exit('Wrong project root')
+    if git('status', '--porcelain', '--untracked-files=all'):
+        sys.exit('Dirty tree: commit the setup first or use a clean checkout')
+    if args.action == 'check':
+        print(git('worktree', 'list'))
+        print(BASE, git('rev-parse', '--verify', BASE))
+        return
+    if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}', args.task or ''):
+        parser.error('Provide a short lowercase task slug or issue number')
+    branch = 'orca/' + args.task
+    git('fetch', 'origin', 'refs/heads/@BRANCH@:' + BASE)
+    base = git('rev-parse', '--verify', BASE)
+    if args.action == 'create':
+        target = ROOT.with_name(ROOT.name + '-orca-' + args.task)
+        if target.exists() or target.is_symlink() or git('ls-remote', '--heads', 'origin', 'refs/heads/' + branch):
+            sys.exit('Task path or remote branch already exists')
+        git('worktree', 'add', '--no-track', '-b', branch, str(target), base)
+        print(target, branch, base)
+    else:
+        head = git('rev-parse', 'HEAD')
+        if git('branch', '--show-current') != branch or head != args.head:
+            sys.exit('Task or PlanHead mismatch')
+        git('merge-base', '--is-ancestor', base, head)
+        print('Verified', branch, head)
+
+
+if __name__ == '__main__':
+    main()
